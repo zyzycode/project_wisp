@@ -38,6 +38,7 @@ const NEUTRAL_REFLEX: BodyVisualReflexState = {
   pupilOffset: { x: 0, y: 0 },
   transform: { flipX: false, scaleX: 1, scaleY: 1, rotationDeg: 0 },
 };
+const BODY_DELIVERY_LOG_INTERVAL_MS = 1_000;
 
 function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -60,6 +61,7 @@ export class PetBodyController {
   private resetBeforeNextSubscription = false;
   private pendingMenuVisibility: boolean | null = null;
   private globalCursor: CursorSample | null = null;
+  private nextBodyDeliveryLogAtMs = Number.NEGATIVE_INFINITY;
 
   public constructor(
     private readonly bridge: PetMainBridge,
@@ -240,8 +242,11 @@ export class PetBodyController {
       basedOnRevision: current.brain.revision,
       observedAtMs: this.now(),
     } as BodyEventDTO;
-    void postBodyEvent(this.bridge, payload).catch((error: unknown) => {
-      console.error('Body event delivery failed:', error);
+    void postBodyEvent(this.bridge, payload).catch(() => {
+      const now = this.now();
+      if (now < this.nextBodyDeliveryLogAtMs) return;
+      this.nextBodyDeliveryLogAtMs = now + BODY_DELIVERY_LOG_INTERVAL_MS;
+      console.error('body_event_delivery_failed');
     });
     return true;
   }

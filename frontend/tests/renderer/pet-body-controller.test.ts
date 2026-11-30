@@ -46,6 +46,34 @@ function fixture() {
 }
 
 describe('Renderer: Pet Body controller', () => {
+  it('reports rejected Body events without exception details at most once per second', async () => {
+    const bridge: PetMainBridge = {
+      onBrainState: vi.fn(() => () => undefined),
+      postBodyEvent: vi.fn().mockRejectedValue(new Error('private transport details')),
+    };
+    const now = vi.fn(() => 50);
+    const controller = new PetBodyController(bridge, now);
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      controller.acceptBrainState(brainState(1));
+      controller.postCursorObservation({ x: 1, y: 1 });
+      controller.postCursorObservation({ x: 2, y: 2 });
+      await Promise.resolve();
+      expect(errorLog.mock.calls).toEqual([['body_event_delivery_failed']]);
+
+      now.mockReturnValue(1_050);
+      controller.postCursorObservation({ x: 3, y: 3 });
+      await Promise.resolve();
+      expect(errorLog.mock.calls).toEqual([
+        ['body_event_delivery_failed'],
+        ['body_event_delivery_failed'],
+      ]);
+      expect(bridge.postBodyEvent).toHaveBeenCalledTimes(3);
+    } finally {
+      errorLog.mockRestore();
+    }
+  });
+
   it('projects authoritative velocity and finite phase budget without changing Brain', () => {
     const { controller } = fixture();
     const brain: BrainStateDTO = { ...brainState(1), activity: { runId: 'run', activityId: 'explore',

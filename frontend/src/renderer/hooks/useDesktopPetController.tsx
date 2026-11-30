@@ -143,9 +143,8 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
   }, []);
 
   const sendSleepWake = useCallback((action: 'sleep' | 'wake'): void => {
-    void requestCharacterSleepWake(bridge, action).catch((error: unknown) => {
-      console.error('Sleep/wake command failed:', error);
-    });
+    void requestCharacterSleepWake(bridge, action)
+      .catch(() => console.error('sleep_wake_command_failed'));
   }, [bridge]);
 
   const handlePetClick = useCallback(() => {
@@ -185,11 +184,11 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
           setPosition(nextPosition);
           overlay.setMenuOpen(false);
         })
-        .catch((error: unknown) => console.error('Failed to reset position:', error));
+        .catch(() => console.error('position_reset_failed'));
     };
     void bridge.getEnvironmentSnapshot()
       .then((snapshot) => resetToCenter(snapshot.screenBounds))
-      .catch((error: unknown) => console.error('Failed to get environment snapshot:', error));
+      .catch(() => console.error('environment_snapshot_read_failed'));
   }, [bridge, overlay.setMenuOpen]);
 
   const handleGazeDirectionChanged = useCallback((direction: 'left' | 'right' | 'up' | 'down' | 'neutral') => {
@@ -249,7 +248,10 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
     handleResetPosition,
     autoWanderEnabled,
     quietMode,
-    toggleQuietMode: () => { void bridge.setQuietMode({ enabled: !quietMode }).catch((error: unknown) => console.error('Quiet mode failed:', error)); },
+    toggleQuietMode: () => {
+      void bridge.setQuietMode({ enabled: !quietMode })
+        .catch(() => console.error('quiet_mode_change_failed'));
+    },
     isSleeping,
     debugHudEnabled,
     debugHudVisible,
@@ -300,15 +302,14 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
     toggleWander: () => {
       const nextValue = !autoWanderEnabled;
       setAutoWanderEnabled(nextValue);
-      void bridge.setAutonomyEnabled?.({ enabled: nextValue }).catch((error: unknown) => {
-        console.error('Failed to toggle autonomy:', error);
-      });
+      void bridge.setAutonomyEnabled?.({ enabled: nextValue })
+        .catch(() => console.error('autonomy_change_failed'));
     },
     toggleAlwaysOnTop: () => {
       const nextValue = !isAlwaysOnTop;
       void bridge.setAlwaysOnTop(nextValue)
         .then(setIsAlwaysOnTop)
-        .catch((error: unknown) => console.error('Failed to toggle always-on-top:', error));
+        .catch(() => console.error('always_on_top_change_failed'));
     },
     closeApp: () => void bridge.closeApp(),
     showRandomThought: () => {
