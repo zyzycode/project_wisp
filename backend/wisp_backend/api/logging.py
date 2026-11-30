@@ -62,7 +62,7 @@ class RequestLogging:
                 if outcome == "success":
                     if disconnected:
                         outcome = "cancelled"
-                    elif status is None:
+                    elif status is None or not response_completed:
                         outcome = "no_response"
                     elif status >= 400:
                         outcome = "failure"

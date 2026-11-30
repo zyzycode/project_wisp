@@ -252,24 +252,32 @@ def test_application_obeys_json_and_off_from_first_event(monkeypatch, tmp_path, 
 
 
 @pytest.mark.parametrize("disconnect", [True, False])
-def test_http_no_response_does_not_invent_status(disconnect):
+@pytest.mark.parametrize("status", [None, 200])
+def test_http_incomplete_response_is_reported(disconnect, status):
     from wisp_backend.api.logging import RequestLogging
 
     output = io.StringIO()
     configure_logging(LoggingSettings(format="json"), output)
 
     async def app(scope, receive, send):
+        if status is not None:
+            await send({"type": "http.response.start", "status": status})
+            await send({"type": "http.response.body", "body": b"partial", "more_body": True})
         await receive()
 
     async def receive():
         return {"type": "http.disconnect" if disconnect else "http.request"}
 
     async def send(message):
-        pytest.fail("No response expected")
+        pass
 
     asyncio.run(RequestLogging(app)({"type": "http", "path": "/health", "method": "GET"}, receive, send))
-    record = json.loads(output.getvalue())
-    assert "status_code" not in record["fields"]
+    records = [json.loads(line) for line in output.getvalue().splitlines()]
+    assert len(records) == 1
+    record = records[0]
+    assert record["event"] == "http_finished"
+    assert record["level"] == ("WARNING" if disconnect else "ERROR")
+    assert record["fields"].get("status_code") == status
     assert record["fields"]["outcome"] == ("cancelled" if disconnect else "no_response")
 
 
