@@ -42,6 +42,7 @@ export type { BrainVisualEpisode } from './main-visual-episode-state';
 import type { MotionEvent, Vector2Dto } from '../domain/behavior/motion-engine';
 import { AutonomyCharacterEngine, type CharacterAutonomySnapshot } from '../domain/character';
 import {
+  createSystemAnimationIntent,
   mapBehaviorIntentToAnimationIntent,
   type AnimationIntent,
 } from '../domain/animation/animation-intent';
@@ -151,6 +152,8 @@ export class MainAutonomyComposition {
   private readonly cursor = new MainCursorObservationState();
   private stableRestSpotSleep = false;
   private jumpFallAtMs: number | null = null;
+  private landingAccepted = false;
+  private landingEndsAtMs: number | null = null;
   private copingStrategy: CopingStrategy | null = null;
 
   public constructor(private readonly options: MainAutonomyCompositionOptions) {
@@ -383,12 +386,28 @@ export class MainAutonomyComposition {
   private finishDirectReaction(nowMs: number): boolean {
     if (this.activity.getRuntime() !== null) return false;
     const kind = this.visuals.current.intent.kind;
+    if (this.landingEndsAtMs !== null && this.isShowingLanding()) {
+      if (nowMs >= this.landingEndsAtMs) {
+        this.landingEndsAtMs = null;
+        this.setVisualKind('settle', true);
+        return true;
+      }
+      if (kind === 'crash_landing' && nowMs >= this.visuals.current.startedAtMs + LANDING_RECOVERY_MS.crashImpact) {
+        this.setVisualIntent(createSystemAnimationIntent('recover', this.visuals.current.intent.emotionalTone), true, false);
+        return true;
+      }
+      return false;
+    }
     const durationMs = kind === 'happy_reaction' || kind === 'confused_reaction' || kind === 'spook'
-      ? 3000 : kind === 'wake_up' ? 1500 : kind === 'land' ? LANDING_RECOVERY_MS.normal
-      : kind === 'crash_landing' ? LANDING_RECOVERY_MS.crash : null;
+      ? 3000 : kind === 'wake_up' ? 1500 : kind === 'land' ? LANDING_RECOVERY_MS.normal : null;
     if (durationMs === null || nowMs < this.visuals.current.startedAtMs + durationMs) return false;
-    this.setVisualKind(kind === 'land' || kind === 'crash_landing' ? 'settle' : 'idle_blink', true);
+    this.setVisualKind(kind === 'land' ? 'settle' : 'idle_blink', true);
     return true;
+  }
+
+  private isShowingLanding(): boolean {
+    const kind = this.visuals.current.intent.kind;
+    return this.landingEndsAtMs !== null && (kind === 'land' || kind === 'stumble' || kind === 'crash_landing' || kind === 'recover');
   }
 
   public getGlobalCursorSample(): GameObservation['cursor'] {
@@ -646,7 +665,7 @@ export class MainAutonomyComposition {
     this.suspendForUserInteraction();
     if (!this.options.movement.canAcceptVoluntaryMovement()) { this.resumeAfterUserInteraction(); return true; }
     this.acceptUserContact();
-    this.setVisualKind(wasAwake ? 'happy_reaction' : 'wake_up', true, true);
+    if (!wasAwake || !this.isShowingLanding()) this.setVisualKind(wasAwake ? 'happy_reaction' : 'wake_up', true, true);
     this.resumeAfterUserInteraction();
     return true;
   }
@@ -662,9 +681,10 @@ export class MainAutonomyComposition {
     if (type === 'double_click' || type === 'pet' || type === 'feed') {
       this.acceptUserContact();
       if (type === 'pet') this.options.onUserContact?.();
-      this.setVisualKind('happy_reaction', true, true);
+      if (!this.isShowingLanding()) this.setVisualKind('happy_reaction', true, true);
       return true;
     }
+    if (this.isShowingLanding()) return false;
     if (type === 'think') {
       const intent = this.character.resolveDirectIntent(
         { kind: 'think', source: 'user', priority: 'normal', reason: 'user_think' },
@@ -726,6 +746,10 @@ export class MainAutonomyComposition {
   }
 
   public handleMotionEvent(event: MotionEvent): void {
+    if (event.type === 'drag_started' || event.type === 'airborne_started') {
+      this.landingAccepted = false;
+      this.landingEndsAtMs = null;
+    }
     if (event.type === 'airborne_started' && event.cause === 'voluntary_jump' && this.activity.isJumpStep()) return;
     if (event.type === 'jump_descending') {
       if (this.activity.isJumpStep()) this.jumpFallAtMs = Math.max(this.options.clock.now(),
@@ -740,18 +764,23 @@ export class MainAutonomyComposition {
       return;
     }
     if (event.type === 'landed') {
+      if (this.landingAccepted) return;
+      this.landingAccepted = true;
       this.jumpFallAtMs = null;
       if (this.activity.isJumpStep()) return;
-      this.setVisualKind(event.outcome === 'crash_landing' ? 'crash_landing' : 'land', true, true);
-      this.coordinator.resumeAfterForcedMotion(
-        event.outcome === 'crash_landing' ? LANDING_RECOVERY_MS.crash : LANDING_RECOVERY_MS.normal
-      );
+      const kind = event.outcome === 'soft_landing' ? 'land' : event.outcome;
+      const durationMs = kind === 'crash_landing' ? LANDING_RECOVERY_MS.crash : LANDING_RECOVERY_MS.normal;
+      this.visuals.set(kind, true);
+      this.landingEndsAtMs = this.visuals.current.startedAtMs + durationMs;
+      this.options.onPresentationChanged();
+      this.coordinator.resumeAfterForcedMotion(durationMs);
     }
   }
 
   public handleWindowSupportAttached(): void {
     // An autonomous route owns its landing; attaching must not cancel its continuation.
     if (this.activity.getRuntime() !== null) return;
+    this.landingEndsAtMs = null;
     this.setVisualKind('land', true, true);
     this.coordinator.resumeAfterForcedMotion(LANDING_RECOVERY_MS.normal);
   }

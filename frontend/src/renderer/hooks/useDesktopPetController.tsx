@@ -43,8 +43,7 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
     useState<AnimationIntentKind | null>(null);
   const [debugHudVisible, setDebugHudVisible] = useState(false);
   const [isAlwaysOnTop, setIsAlwaysOnTop] = useState(true);
-  const activeVisualEpisodeRef = useRef<string | null>(null);
-  const activeVisualKindRef = useRef<AnimationIntentKind>('idle_blink');
+  const activeVisualRef = useRef<{ id: string; kind: AnimationIntentKind; hasActivity: boolean } | null>(null);
   const debugHudEnabled = bridge.debugEnabled;
 
   const {
@@ -102,9 +101,9 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
   useEffect(() => {
     if (brain === null || visual === null) return;
     setPosition(brain.motion.rootScreenPosition);
-    if (brain.visualIntent.episodeId === activeVisualEpisodeRef.current) return;
-    activeVisualEpisodeRef.current = brain.visualIntent.episodeId;
-    activeVisualKindRef.current = brain.visualIntent.kind;
+    if (brain.visualIntent.episodeId === activeVisualRef.current?.id) return;
+    activeVisualRef.current = { id: brain.visualIntent.episodeId, kind: brain.visualIntent.kind,
+      hasActivity: brain.activity !== null };
     setLocalTerminalVisualKind(null);
     synchronizeLocalAnimationState(
       brain.visualIntent.kind,
@@ -130,14 +129,15 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
     _event: unknown,
     completedVisualEpisodeId: string | undefined
   ): void => {
-    if (completedVisualEpisodeId !== activeVisualEpisodeRef.current) return;
+    const activeVisual = activeVisualRef.current;
+    if (activeVisual === null || completedVisualEpisodeId !== activeVisual.id) return;
     completeCurrentAnimationState();
-    const terminalKind = localTerminalKind(activeVisualKindRef.current);
+    const terminalKind = localTerminalKind(activeVisual.kind, activeVisual.hasActivity);
     if (terminalKind !== null) setLocalTerminalVisualKind(terminalKind);
   }, [completeCurrentAnimationState]);
 
   const handleAnimationRejected = useCallback((rejectedVisualEpisodeId: string | undefined): void => {
-    if (rejectedVisualEpisodeId === activeVisualEpisodeRef.current) {
+    if (activeVisualRef.current !== null && rejectedVisualEpisodeId === activeVisualRef.current.id) {
       setLocalTerminalVisualKind('idle_blink');
     }
   }, []);
@@ -224,7 +224,7 @@ export function useDesktopPetController({ bridge }: UseDesktopPetControllerOptio
     expression,
     characterAnimationIntent,
     visualState: visual === null ? undefined : applyLocalTerminalState(visual,
-      visual.visualIntent.episodeId === activeVisualEpisodeRef.current ? localTerminalVisualKind : null),
+      visual.visualIntent.episodeId === activeVisualRef.current?.id ? localTerminalVisualKind : null),
     flipX: visual?.reflex.transform.flipX ?? false,
     scaleX: visual?.reflex.transform.scaleX ?? 1,
     scaleY: visual?.reflex.transform.scaleY ?? 1,

@@ -1,4 +1,5 @@
 import type { AnimationIntent, AnyAnimationIntentKind } from '../../domain/animation/animation-intent';
+import { LANDING_RECOVERY_MS } from '../../domain/behavior/autonomous-behavior';
 import { PET_PRESENTATION_LAYOUT } from '../../shared/pet-presentation-layout';
 import { withClipPacing } from './clip-pacing';
 import {
@@ -67,6 +68,14 @@ const BODY_KEYS: Readonly<Record<AnyAnimationIntentKind, string>> = {
   climb_wall: 'body_climb_wall',
   hang_ceiling: 'body_ceiling_hang',
   crash_landing: 'body_crash_splat',
+  stumble: 'body_stumble',
+  recover: 'body_recover',
+};
+
+const LANDING_CLIP_BUDGETS: Partial<Record<AnyAnimationIntentKind, number>> = {
+  crash_landing: LANDING_RECOVERY_MS.crashImpact,
+  stumble: LANDING_RECOVERY_MS.normal,
+  recover: LANDING_RECOVERY_MS.crash - LANDING_RECOVERY_MS.crashImpact,
 };
 
 const FACE_KEYS: Readonly<Partial<Record<NonNullable<AnimationIntent['expressionHint']>, string>>> = {
@@ -126,7 +135,7 @@ export class AssetResolver {
 
   resolve(intent: AnyAnimationIntent, context: SpriteResolutionContext = {}): ResolvedAnimationClip {
     const body = withClipPacing(this.resolveBody(intent, context),
-      intent.loop === 'until_replaced' ? undefined : context.phaseDurationMs);
+      intent.loop === 'until_replaced' ? undefined : LANDING_CLIP_BUDGETS[intent.kind] ?? context.phaseDurationMs);
     const fallbackFace = this.resolveFace(intent, body);
     const gaze = this.resolveGazeRig(intent, body);
     const face = gaze?.face ?? fallbackFace;
@@ -195,6 +204,7 @@ export class AssetResolver {
     const legacyKeys: Partial<Record<AnyAnimationIntentKind, string>> = {
       grab_edge: 'body_climb_wall', jump_travel: 'body_jump', pull_up_edge: 'body_climb_wall',
       sit_edge_settle: 'body_sit', sit_edge_sleep: 'body_sleep', cursor_play: 'body_wave',
+      stumble: 'body_crouch_examine', recover: 'body_idle',
     };
     const legacyKey = legacyKeys[intent.kind];
     const body = selectAnimation(specialised, 'body') ?? selectAnimation(preferred, 'body')

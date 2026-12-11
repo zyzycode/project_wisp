@@ -1,6 +1,6 @@
 import type { NormalizedSpriteAnimationDef } from './types';
 
-// Presentation cadence for the original four-frame, default-5-FPS artwork.
+// Presentation cadence for the original default-5-FPS artwork.
 // Dedicated artist timing and traversal/cursor choreography remain authoritative.
 const LEGACY_FRAME_DURATIONS: Readonly<Record<string, readonly number[]>> = {
   body_idle: [650, 550, 550, 650],
@@ -18,6 +18,7 @@ const LEGACY_FRAME_DURATIONS: Readonly<Record<string, readonly number[]>> = {
   body_wave: [120, 180, 500, 400],
   body_celebrate: [120, 180, 500, 400],
   body_scared: [120, 180, 500, 400],
+  body_crash_splat: [200, 200, 200, 200, 200, 200, 200, 200],
 };
 
 const pacedAnimations = new WeakMap<NormalizedSpriteAnimationDef, {

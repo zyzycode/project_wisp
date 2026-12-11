@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AssetResolver, ManifestLoader, type NormalizedSpriteAnimationDef, type NormalizedSpriteManifest } from '../../src/renderer/render-engine';
 import { createSystemAnimationIntent } from '../../src/domain/animation/animation-intent';
+import { localTerminalKind } from '../../src/renderer/render-engine/pet-animation-presentation';
 
 const manifest: NormalizedSpriteManifest = {
   schemaVersion: 1,
@@ -94,6 +95,31 @@ describe('Renderer: AssetResolver', () => {
     for (const kind of ['climb_wall', 'hang_ceiling', 'land'] as const) {
       expect(resolver.resolve(createSystemAnimationIntent(kind)).body.frames).toHaveLength(4);
     }
+  });
+
+  it('distinguishes forced landings with the installed manifest and layers recovery mood on a compatible body', () => {
+    const rawManifest: unknown = JSON.parse(readFileSync(resolve(process.cwd(), 'public/assets/sprites/manifest.json'), 'utf8'));
+    const loaded = new ManifestLoader().load(rawManifest);
+    const resolver = new AssetResolver(loaded);
+    const soft = resolver.resolve(createSystemAnimationIntent('land'));
+    const stumble = resolver.resolve(createSystemAnimationIntent('stumble', 'sleepy'));
+    const crash = resolver.resolve(createSystemAnimationIntent('crash_landing', 'sleepy'));
+    const recover = resolver.resolve(createSystemAnimationIntent('recover', 'sleepy'));
+    expect(soft.body.animationKey).toBe('body_land');
+    expect(stumble.body.animationKey).toBe('body_crouch_examine');
+    expect(crash.body.animationKey).toBe('body_crash_splat');
+    expect(recover.body.animationKey).toBe('body_idle');
+    expect(stumble.face).toBeUndefined();
+    expect(crash.face).toBeUndefined();
+    expect(recover.face?.animationKey).toBe('face_sleep');
+    expect(resolver.resolve(createSystemAnimationIntent('recover', 'affectionate')).face?.animationKey).toBe('face_happy');
+    expect(crash.body.frames.map(frame => frame.source)).toEqual(loaded.animations.body_crash_splat!.frames.map(frame => frame.source));
+    expect(crash.body.frames.map(frame => frame.durationMs)).toEqual(Array<number>(8).fill(135));
+    expect(resolver.resolveDebugSelection('body_crash_splat').body.frames).toEqual(loaded.animations.body_crash_splat!.frames);
+    for (const kind of ['land', 'stumble', 'crash_landing', 'recover'] as const) {
+      expect(localTerminalKind(kind, false)).toBeNull();
+    }
+    expect(localTerminalKind('land', true)).toBe('settle');
   });
 
   it('does not synthesize blush from persistent mood during neutral idle', () => {

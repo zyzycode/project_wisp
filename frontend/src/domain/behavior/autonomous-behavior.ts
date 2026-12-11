@@ -38,7 +38,7 @@ export const DEFAULT_BEHAVIOR_CONFIG: BehaviorConfig = {
 };
 
 /** Main-owned recovery time; independent of Skin clip playback. */
-export const LANDING_RECOVERY_MS = { normal: 800, crash: 1600 } as const;
+export const LANDING_RECOVERY_MS = { normal: 800, crashImpact: 1200, crash: 1600 } as const;
 
 export interface WanderTarget {
   target: Point2D;

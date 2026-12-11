@@ -59,6 +59,8 @@ const VISUAL_KINDS = [
   'climb_wall',
   'hang_ceiling',
   'crash_landing',
+  'stumble',
+  'recover',
 ] as const;
 
 const VISUAL_CATEGORIES = [

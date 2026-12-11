@@ -42,7 +42,9 @@ export type LocomotionAnimationIntentKind =
   | 'crawl'
   | 'climb_wall'
   | 'hang_ceiling'
-  | 'crash_landing';
+  | 'crash_landing'
+  | 'stumble'
+  | 'recover';
 
 export type AnimationIntentKind = CoreAnimationIntentKind | LocomotionAnimationIntentKind;
 export type AnyAnimationIntentKind = AnimationIntentKind;
@@ -184,6 +186,8 @@ const INTENT_POLICIES: Record<AnimationIntentKind, IntentPolicy> = {
   climb_wall: { category: 'movement', priority: 'normal', interrupt: 'yes', loop: 'until_replaced' },
   hang_ceiling: { category: 'movement', priority: 'normal', interrupt: 'yes', loop: 'until_replaced' },
   crash_landing: { category: 'physics', priority: 'critical', interrupt: 'no', loop: 'none' },
+  stumble: { category: 'physics', priority: 'high', interrupt: 'no', loop: 'none' },
+  recover: { category: 'physics', priority: 'high', interrupt: 'no', loop: 'none' },
 };
 
 function hints(overrides: Partial<Record<SynthesizedEmotionalTone, HintOverride>>): Record<SynthesizedEmotionalTone, HintOverride> {
@@ -331,6 +335,9 @@ function resolveBehaviorMapping(
 
 function defaultVisualHints(kind: AnimationIntentKind, tone: SynthesizedEmotionalTone): HintOverride {
   // Mood persists; an ambient pose must not turn it into a permanent reaction.
+  if (kind === 'stumble' || kind === 'recover') {
+    return { expressionHint: DEFAULT_TONE_HINTS[tone].expressionHint, propHint: 'none' };
+  }
   return ['idle_blink', 'look_around', 'settle', 'sit', 'sit_edge'].includes(kind)
     ? { expressionHint: 'idle', propHint: 'none' }
     : DEFAULT_TONE_HINTS[tone];

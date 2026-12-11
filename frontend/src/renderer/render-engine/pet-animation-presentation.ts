@@ -21,9 +21,9 @@ export function animationStateToIntentKind(state: AnyAnimationState): AnimationI
   return mapping[state] ?? 'idle_blink';
 }
 
-export function localTerminalKind(kind: AnimationIntentKind): AnimationIntentKind | null {
+export function localTerminalKind(kind: AnimationIntentKind, hasActivity: boolean): AnimationIntentKind | null {
   if (kind === 'sleep_start') return 'sleep_loop';
-  if (kind === 'land' || kind === 'crash_landing') return 'settle';
+  if (kind === 'land' && hasActivity) return 'settle';
   if (['wake_up', 'happy_reaction', 'confused_reaction', 'talking', 'spook'].includes(kind)) {
     return 'idle_blink';
   }
@@ -45,7 +45,8 @@ export function synchronizeLocalAnimationState(
     walk: 'START_FLOAT', sleep_start: 'START_SLEEP', wake_up: 'WAKE_UP',
     happy_reaction: 'REACT_HAPPY', confused_reaction: 'REACT_CONFUSED',
     thinking_loop: 'THINK', bored: 'BORED', wave: 'WAVE', celebrate: 'CELEBRATE',
-    spook: 'SPOOK', dragged: 'START_DRAG', land: 'LAND', sit: 'SIT', sit_edge: 'SIT',
+    spook: 'SPOOK', dragged: 'START_DRAG', land: 'LAND', stumble: 'LAND',
+    crash_landing: 'LAND', recover: 'LAND', sit: 'SIT', sit_edge: 'SIT',
     stand_up: 'STAND_UP', lie_down: 'LIE_DOWN', get_up: 'GET_UP', run: 'RUN',
     jump: 'JUMP', fall: 'FALL', crawl: 'CRAWL', climb_wall: 'CLIMB_WALL',
     hang_ceiling: 'HANG_CEILING',

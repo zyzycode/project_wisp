@@ -218,7 +218,9 @@ export type BrainVisualIntentKindDTO =
   | 'crawl'
   | 'climb_wall'
   | 'hang_ceiling'
-  | 'crash_landing';
+  | 'crash_landing'
+  | 'stumble'
+  | 'recover';
 
 export interface BrainNeedsDTO {
   readonly energy: number;
