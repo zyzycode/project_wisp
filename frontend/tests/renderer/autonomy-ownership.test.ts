@@ -3,6 +3,14 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrainStateDTO, WispApiBridge } from '../../src/shared/ipc-contracts';
 import type { DebugAnimationSelection } from '../../src/renderer/render-engine/animation-preview';
+interface VoiceControlsClient {
+  enable(): Promise<void>;
+  disable(): void;
+}
+
+interface VoiceCapture {
+  cancel(): void;
+}
 
 interface ContextMenuProps {
   readonly onToggleSleep: () => void;
@@ -34,6 +42,10 @@ const mocks = vi.hoisted(() => ({
   menu: undefined as ContextMenuProps | undefined,
   previewControls: undefined as AnimationPreviewControlsProps | undefined,
   preview: undefined as DebugAnimationSelection | undefined,
+  sendDialogue: vi.fn(),
+  voiceClient: undefined as VoiceControlsClient | undefined,
+  dialogueCue: undefined as 'listening' | 'waiting' | undefined,
+  startCapture: vi.fn<() => Promise<VoiceCapture>>(),
 }));
 
 vi.mock('../../src/renderer/components/Character/CharacterRenderer', () => ({
@@ -45,6 +57,7 @@ vi.mock('../../src/renderer/components/Character/CharacterRenderer', () => ({
     readonly gazeEnabled?: boolean;
     readonly visualState?: { readonly visualAgeMs: number };
     readonly debugAnimationSelection?: DebugAnimationSelection;
+    readonly dialogueCue?: 'listening' | 'waiting';
   }) => {
     mocks.click = props.onClick;
     mocks.animationCompleted = props.onAnimationCompleted;
@@ -53,6 +66,7 @@ vi.mock('../../src/renderer/components/Character/CharacterRenderer', () => ({
     mocks.gazeEnabled = props.gazeEnabled;
     mocks.visualAgeMs = props.visualState?.visualAgeMs;
     mocks.preview = props.debugAnimationSelection;
+    mocks.dialogueCue = props.dialogueCue;
     return React.createElement('div', { 'data-testid': 'character' });
   },
 }));
@@ -68,6 +82,13 @@ vi.mock('../../src/renderer/components/Interaction/AnimationPreviewControls', ()
 }));
 vi.mock('../../src/renderer/components/Chat/SpeechBubble', () => ({ SpeechBubble: (props: { message: { text: string } | null }) => { mocks.speechText = props.message?.text ?? null; return null; } }));
 vi.mock('../../src/renderer/components/Chat/ChatInput', () => ({ ChatInput: () => null }));
+vi.mock('../../src/renderer/components/Chat/VoiceInputControls', () => ({
+  VoiceInputControls: (props: { readonly client: VoiceControlsClient }) => {
+    mocks.voiceClient = props.client;
+    return null;
+  },
+}));
+vi.mock('../../src/renderer/continuous-voice-capture', () => ({ startContinuousVoiceCapture: mocks.startCapture }));
 vi.mock('../../src/renderer/components/Debug', () => ({ DebugHUD: () => null }));
 vi.mock('../../src/renderer/hooks/useAnimationStateMachine', () => ({
   useAnimationStateMachine: () => ({
@@ -79,7 +100,11 @@ vi.mock('../../src/renderer/hooks/useAnimationStateMachine', () => ({
   }),
 }));
 vi.mock('../../src/renderer/hooks/useDialogueLoop', () => ({
-  useDialogueLoop: () => ({ handleSendMessage: vi.fn() }),
+  useDialogueLoop: ({ snapshot }: { readonly snapshot: BrainStateDTO | null }) => ({
+    handleSendMessage: mocks.sendDialogue,
+    canSubmit: snapshot?.dialogue.canSubmit ?? false,
+    isThinking: snapshot?.dialogue.turn.phase === 'thinking',
+  }),
 }));
 vi.mock('../../src/renderer/pet-main-bridge', () => ({
   BrainStateRevisionGate: class { public accept(state: BrainStateDTO) { return state; } },
@@ -368,5 +393,67 @@ describe('Renderer: autonomy ownership', () => {
     expect(mocks.unsubscribeBrain).toHaveBeenCalledOnce();
     expect(api.postBodyEvent).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('distinguishes actual voice capture from dialogue waiting without replacing forced motion', async () => {
+    const api = {
+      debugEnabled: false,
+      onBrainState: (listener: (state: BrainStateDTO) => void) => {
+        mocks.brainListener = listener;
+        return mocks.unsubscribeBrain;
+      },
+      setIgnoreMouseEvents: vi.fn(async () => undefined),
+      postBodyEvent: vi.fn(async () => undefined),
+      voiceInput: {
+        readStatus: vi.fn(async () => ({ ok: true, value: { state: 'ready' } })),
+        enable: vi.fn(async () => ({ ok: true, value: null })),
+        disable: vi.fn(async () => ({ ok: true, value: null })),
+        onDisabled: vi.fn(() => () => undefined),
+      },
+    };
+    Object.assign(testWindow, { wispAPI: api });
+    const desktopPetPath = '../../src/renderer/components/DesktopPet';
+    const { DesktopPet } = await import(desktopPetPath) as { DesktopPet: React.ComponentType };
+    const container = testDocument.createElement('div');
+    const root = createRoot(container as unknown as Parameters<typeof createRoot>[0]);
+    const cue = () => mocks.dialogueCue;
+    const send = async (revision: number, turn: BrainStateDTO['dialogue']['turn'],
+      phase: BrainStateDTO['motion']['phase'] = 'grounded') => {
+      const state = brainState(revision, `episode-${revision}`, phase === 'grounded' ? 'idle_blink' : 'fall', phase);
+      await act(async () => mocks.brainListener?.({
+        ...state,
+        visualIntent: { ...state.visualIntent, priority: 'low' },
+        dialogue: { ...state.dialogue, canSubmit: turn.phase !== 'thinking', turn },
+      }));
+    };
+    let resolveCapture!: (capture: VoiceCapture) => void;
+    const pendingCapture = new Promise<VoiceCapture>(resolve => { resolveCapture = resolve; });
+    mocks.startCapture.mockReturnValueOnce(pendingCapture);
+    await act(async () => root.render(React.createElement(DesktopPet)));
+    await send(1, { phase: 'idle' });
+    expect(cue()).toBeUndefined();
+
+    let enabling: Promise<void> | undefined;
+    await act(async () => { enabling = mocks.voiceClient?.enable(); });
+    expect(mocks.startCapture).toHaveBeenCalledOnce();
+    expect(cue()).toBeUndefined();
+    await act(async () => {
+      resolveCapture({ cancel: vi.fn() });
+      await enabling;
+    });
+    expect(cue()).toBe('listening');
+    await send(2, { phase: 'thinking', requestId: 'request-1' });
+    expect(cue()).toBe('waiting');
+    await send(3, { phase: 'thinking', requestId: 'request-1' }, 'airborne');
+    expect(cue()).toBeUndefined();
+    await send(4, { phase: 'error', requestId: 'request-1', message: 'Offline' });
+    expect(cue()).toBe('listening');
+    await act(async () => mocks.voiceClient?.disable());
+    expect(cue()).toBeUndefined();
+    await send(5, { phase: 'thinking', requestId: 'text-request' });
+    expect(cue()).toBe('waiting');
+    await send(6, { phase: 'idle' });
+    expect(cue()).toBeUndefined();
+    await act(async () => root.unmount());
   });
 });

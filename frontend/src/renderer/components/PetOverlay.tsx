@@ -47,6 +47,16 @@ export const PetOverlay: React.FC<PetOverlayProps> = ({ model }) => {
   const { setMenuOpen } = model;
   const closeMenu = useCallback(() => setMenuOpen(false), [setMenuOpen]);
   const labelAnchor = calculateWindowRootPivotOffset(PET_PRESENTATION_LAYOUT);
+  const { dialogue } = model;
+  const brain = model.bodySnapshot?.brain;
+  const dialogueCue = dialogue.isThinking ? 'waiting'
+    : dialogue.canSubmit && dialogue.voiceState.phase === 'listening' ? 'listening' : undefined;
+  const dialogueCueText = dialogueCue === 'waiting' ? 'Думаю…'
+    : dialogueCue === 'listening' ? 'Слушаю' : '';
+  const bodyDialogueCue = brain?.motion.phase === 'grounded' &&
+    brain.motion.positionAuthority !== 'forced' && !model.isDragging &&
+    brain.visualIntent.priority !== 'critical' && brain.visualIntent.priority !== 'high' &&
+    model.debugAnimationSelection === undefined ? dialogueCue : undefined;
   const debugHud = (
     <DebugHUD
       runtimeDiagnostics={{ brain: model.bodySnapshot?.brain, presentation, assetLoadError }}
@@ -151,6 +161,7 @@ export const PetOverlay: React.FC<PetOverlayProps> = ({ model }) => {
       <CharacterRenderer
         expression={model.expression}
         visualState={model.visualState}
+        dialogueCue={bodyDialogueCue}
         isDragging={model.isDragging}
         debugAnimationSelection={model.debugAnimationSelection}
         showAnchorPoint={model.showAnchorPoint}
@@ -175,7 +186,8 @@ export const PetOverlay: React.FC<PetOverlayProps> = ({ model }) => {
       </div>}
       <div className="pet-label" data-wisp-interactive="true" onClick={model.toggleChat}
         style={{ left: labelAnchor.x, top: labelAnchor.y + 2 }}>
-        💬 Wisp • {model.isWandering ? 'wandering' : model.animState}{' '}
+        💬 Wisp • {dialogueCue === undefined ? model.isWandering ? 'wandering' : model.animState : null}
+        <span role="status">{dialogueCueText}</span>{' '}
         {model.debugTelemetry.character.synthesizedTone === 'affectionate' ? '💖' : ''}
       </div>
     </div>

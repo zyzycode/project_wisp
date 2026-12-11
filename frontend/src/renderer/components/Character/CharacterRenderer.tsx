@@ -24,6 +24,10 @@ export type { DebugAnimationSelection } from '../../render-engine/animation-prev
 export const BASE_CHARACTER_SIZE = PET_PRESENTATION_LAYOUT.characterRect;
 
 const FALLBACK_INTENT = createSystemAnimationIntent('idle_blink');
+const DIALOGUE_CUE_GLOW = {
+  listening: 'drop-shadow(0 0 14px rgba(45, 212, 191, 0.85))',
+  waiting: 'drop-shadow(0 0 14px rgba(245, 158, 11, 0.85))',
+} as const;
 const FALLBACK_VISUAL_STATE: BodyVisualState = {
   streamId: 'renderer-fallback',
   revision: 1,
@@ -65,6 +69,7 @@ export interface ManifestAnimationRegistry {
 export interface CharacterRendererProps {
   expression?: CharacterExpression;
   visualState?: Readonly<BodyVisualState>;
+  dialogueCue?: 'listening' | 'waiting';
   isDragging?: boolean;
   debugAnimationSelection?: DebugAnimationSelection;
   showAnchorPoint?: boolean;
@@ -90,6 +95,7 @@ export interface CharacterRendererProps {
 export const CharacterRenderer: React.FC<CharacterRendererProps> = ({
   expression = 'idle',
   visualState = FALLBACK_VISUAL_STATE,
+  dialogueCue,
   isDragging = false,
   debugAnimationSelection,
   showAnchorPoint = false,
@@ -128,8 +134,17 @@ export const CharacterRenderer: React.FC<CharacterRendererProps> = ({
     debugAnimationSelection === undefined ? onAnimationRejected : undefined
   );
   const renderedSize = BASE_CHARACTER_SIZE;
-  const activePresentationState = presentationState;
-  useEffect(() => { onPresentationChanged?.(presentationState); }, [onPresentationChanged, presentationState]);
+  const activePresentationState = useMemo(() => {
+    if (presentationState === undefined || dialogueCue === undefined) return presentationState;
+    // Keep the canonical root in place. The sprite, gaze, and debug anchor share this final pose.
+    const { transform } = presentationState;
+    const cueTilt = dialogueCue === 'listening' ? 8 : -6;
+    return {
+      ...presentationState,
+      transform: { ...transform, rotationDeg: (transform.rotationDeg ?? 0) + (transform.flipX ? -cueTilt : cueTilt) },
+    };
+  }, [dialogueCue, presentationState]);
+  useEffect(() => { onPresentationChanged?.(activePresentationState); }, [activePresentationState, onPresentationChanged]);
 
   const faceAnchor = useMemo(() => {
     return getFaceAnchorPoint(activePresentationState);
@@ -190,11 +205,14 @@ export const CharacterRenderer: React.FC<CharacterRendererProps> = ({
       data-testid="wisp-character-root"
       data-wisp-interactive="true"
       data-expression={expression}
+      data-dialogue-cue={dialogueCue}
       style={{
         width: `${renderedSize.width}px`,
         height: `${renderedSize.height}px`,
         willChange: 'transform',
-        filter: 'drop-shadow(0 0 16px rgba(168, 85, 247, 0.65))',
+        filter: dialogueCue === undefined
+          ? 'drop-shadow(0 0 16px rgba(168, 85, 247, 0.65))'
+          : DIALOGUE_CUE_GLOW[dialogueCue],
       }}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
