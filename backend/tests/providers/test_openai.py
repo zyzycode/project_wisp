@@ -120,7 +120,9 @@ def test_failures_are_safe_and_not_retried(app_factory, body, failure, status, c
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("kind", ["refusal", "length", "content_filter", "tools", "bad-text", "bad-envelope"])
+@pytest.mark.parametrize(
+    "kind", ["refusal", "length", "content_filter", "tools", "bad-text", "bad-message", "bad-envelope"]
+)
 def test_invalid_output_retains_known_usage(chat_completion, kind):
     data = chat_completion()
     choice = data["choices"][0]
@@ -132,6 +134,8 @@ def test_invalid_output_retains_known_usage(chat_completion, kind):
         choice["message"]["tool_calls"] = [{"id": "private"}]
     elif kind == "bad-text":
         choice["message"]["content"] = None
+    elif kind == "bad-message":
+        choice["message"] = None
     else:
         data["choices"] = None
 

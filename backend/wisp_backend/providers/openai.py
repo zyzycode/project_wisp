@@ -54,6 +54,8 @@ class OpenAIProvider(HTTPProvider):
         if choice["finish_reason"] != "stop":
             raise ValueError("Incomplete model output")
         message = choice["message"]
+        if not isinstance(message, dict):
+            raise ValueError("Invalid model message")
         if message.get("refusal") is not None or message.get("tool_calls"):
             raise ValueError("Unsupported model output")
         proposed = message["content"]
