@@ -14,4 +14,4 @@ Desktop находится в `frontend/`, Python/FastAPI backend — в `backen
 
 Перенесён tracked snapshot `wisp_backend` на `275cc8161e5f725681fdacc725708acaf74784b6`; исходный репозиторий и его история сохранены отдельно, Git-истории не объединялись. Secrets, venv, кеши, IDE и runtime data не импортировались.
 
-Перенос не меняет API и сетевые/процессные границы, не означает реализацию или принятие серверных gaps: [фактические возможности backend](../../backend/docs/README.md#фактическая-реализация). Proxy/TLS environment — явная серверная конфигурация. `frontend/asset-pipeline/` сохраняет независимый scope и frontend-relative пути; перенос не разрешает запуск его скриптов продуктовым ролям.
+Перенос не меняет API и сетевые/процессные границы, не означает реализацию или принятие серверных gaps: [фактические возможности backend](../../backend/docs/README.md#поддерживаемые-сценарии). Proxy/TLS environment — явная серверная конфигурация. `frontend/asset-pipeline/` сохраняет независимый scope и frontend-relative пути; перенос не разрешает запуск его скриптов продуктовым ролям.

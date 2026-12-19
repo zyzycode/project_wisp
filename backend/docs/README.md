@@ -6,9 +6,7 @@
 > [!IMPORTANT]
 > **Unified v1 Alpha:** backend и desktop используют один актуальный контракт.
 > Wire-поля `version` и поддержки старых клиентов нет; desktop и backend обновляются совместно.
-> Маршруты: `POST /v1/chat`, `/v1/touch`, `/v1/events`, `/v1/observation`,
-> `/v1/summary` и `GET /health`. Chat/touch всегда возвращают appraisal.
-> Клиент и сервер обновляются совместно; обратной совместимости со старыми API нет.
+> Chat/touch всегда возвращают appraisal. Список маршрутов приведён ниже.
 
 Backend формирует AI-ответы и ведёт служебный учёт запросов.
 [Логирование](LOGGING.md) · [Архитектура и ORM-модели](ARCHITECTURE.md) · [Context/Prompt Engine](CONTEXT_PROMPT_ENGINE.md) ·
@@ -22,6 +20,8 @@ Backend формирует AI-ответы и ведёт служебный уч
 | **Events** | `POST /v1/events` | Подтверждённые игровые и социальные события, text-only ответ |
 | **Touch** | `POST /v1/touch` | Мгновенный физический контакт (клик мышью): без текстовой истории, короткая эмоциональная реакция и оценка взаимодействия |
 | **Observation** | `POST /v1/observation` | Фоновая реакция на активное приложение и заголовок окна пользователя (`appName`, `windowTitle`) |
+| **Screen capability** | `GET /v1/screen-observation/capability` | Проверка доступности анализа изображения без вызова модели |
+| **Screen observation** | `POST /v1/screen-observation` | Однократный анализ выбранного фрагмента экрана через личный backend OpenAI, без кеширования ответа. [Ограничения и согласие](../../docs/contracts/BACKEND_API_CONTRACT.md#9-screen-a01-одноразовое-визуальное-наблюдение-192) |
 | **Summary** | `POST /v1/summary` | Сжатие накопившихся пар реплик в лаконичное резюме диалога |
 | **Health** | `GET /health` | Healthcheck HTTP-сервера |
 

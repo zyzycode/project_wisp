@@ -27,6 +27,6 @@ Desktop в `frontend/` и backend в `backend/` имеют отдельные ru
 
 Сетевой путь: Application port → Infrastructure adapter в Main → backend API. Адаптер проверяет и преобразует wire response до использования Application. Backend формирует AI-ответ и хранит provider credentials; локальные FSM, физика, анимация и память принадлежат desktop. Недоступность сервера не останавливает локальные действия.
 
-Текущая серверная поставка поддерживает v1 chat/touch. Наличие клиентских v2/v3 contracts не означает их поддержки встроенным сервером: [фактические возможности и gaps](backend/docs/README.md#фактическая-реализация).
+Desktop и backend используют [единый API v1](docs/contracts/README.md). При заданном `WISP_BACKEND_URL` Main подключается к отдельному серверу. Иначе при наличии доступного личного ключа OpenAI Main управляет [локальным backend](docs/contracts/BACKEND_API_CONTRACT.md#7-личный-local-backend-desktop). Без настройки подключения работает Mock. [Поддерживаемые сценарии сервера](backend/docs/README.md#поддерживаемые-сценарии).
 
 Windows — первая платформа приёмки. ОС-зависимые возможности скрыты за platform adapters; Linux/macOS сохраняют capability fallback. Причины отдельных решений — в [ADR](docs/adr/README.md), пользовательские сценарии — в [каталоге поведения](frontend/docs/behaviors/README.md).

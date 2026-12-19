@@ -8,6 +8,7 @@ Alpha использует один актуальный API под `/v1`, бе�
 | Транспорт, ошибки, lifecycle и данные | [Backend API](BACKEND_API_CONTRACT.md) | Все `/v1/*`, `GET /health` |
 | Диалог и локальная память | [Memory](BACKEND_MEMORY_CONTRACT.md) | `POST /v1/chat` |
 | Appraisal, касание, инициативы и наблюдение | [AI Events](AI_EVENTS_CONTRACT.md) | `POST /v1/chat`, `/v1/touch`, `/v1/events`, `/v1/observation` |
+| Анализ выбранного фрагмента экрана | [Backend API §9](BACKEND_API_CONTRACT.md#9-screen-a01-одноразовое-визуальное-наблюдение-192) | `GET /v1/screen-observation/capability`, `POST /v1/screen-observation` |
 | Lore и summary | [Context Data](CONTEXT_DATA_CONTRACT.md) | `POST /v1/chat`, `/v1/summary` |
 
 [Общие fixtures](fixtures/desktop-backend-v1/) сгруппированы по возможностям.
