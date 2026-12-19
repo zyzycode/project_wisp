@@ -60,6 +60,16 @@ it('hands the single HTTP slot to an accepted user only after aborted event fetc
   expect(runtime.getPresentation().turn).toMatchObject({ phase: 'completed', replyText: 'Ответ' }); expect(events.getSpeech()).toBeNull();
   runtime.dispose(); events.dispose();
 });
+it.each([401, 403])('reports HTTP %i as denied access without parsing an event envelope or retrying', async status => {
+  const fetcher = vi.fn<typeof fetch>(async () => status === 401
+    ? Response.json({ error: 'unauthorized' }, { status })
+    : new Response(null, { status }));
+  const provider = new ExternalAIProviderClient({ baseUrl: 'https://example.com', development: false, now: Date.now, fetch: fetcher });
+  await expect(provider.generateEvent({ requestId: game.requestId, event: game.event, characterSnapshot: localCharacterFixture(game.character),
+    memoryContext: game.memory, locale: game.locale })).rejects.toThrow(/^auth$/u);
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(await provider.getStatus()).toEqual({ kind: 'ready' });
+});
 it('event transport aborts at3000ms without retries and rejects a later successful response', async () => {
   let resolve!: (response: Response) => void; let aborted = false;
 

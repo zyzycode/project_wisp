@@ -94,6 +94,16 @@ it('rejects invalid input and a pre-aborted operation before network admission',
   await expect(provider.generateSummary({ ...summaryInput, pairs: [] }, new AbortController().signal)).rejects.toThrow();
   expect(fetcher).not.toHaveBeenCalled();
 });
+it('rejects summary at the transport deadline even before the timeout callback runs', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => {
+    vi.setSystemTime(Date.now() + 12000);
+    return success();
+  });
+  const provider = client(fetcher);
+  await expect(provider.generateSummary(summaryInput, new AbortController().signal)).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(await provider.getStatus()).toEqual({ kind: 'ready' });
+});
 it.each(['timeout', 'cancel'] as const)('aborts summary on %s, ignores late success and releases its shared slot', async kind => {
   let resolve!: (response: Response) => void;
   const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(() => new Promise(yes => { resolve = yes; })).mockResolvedValueOnce(json(fixture('response.chat.success.json')));

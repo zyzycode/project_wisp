@@ -139,7 +139,7 @@ export class ExternalAIProviderClient implements IAIProvider, IAIEventProvider, 
       try {
         if (response.status !== 200) {
           touch ? parseInteractionError(value, request.requestId, response.status) : parseEventError(value, request.requestId, response.status);
-          throw new Error(response.status === 401 ? 'auth' : response.status === 504 ? 'timeout' : 'unavailable');
+          throw new Error(response.status === 504 ? 'timeout' : 'unavailable');
         }
         return touch ? parseInteractionTouchResponse(value, request.requestId, 'effectPolicy' in projected ? projected.effectPolicy : 'suppressed') : parseEventResponse(value, request.requestId);
       } catch (error) {
@@ -195,8 +195,12 @@ export class ExternalAIProviderClient implements IAIProvider, IAIEventProvider, 
           redirect: 'error', credentials: 'omit', cache: 'no-store', signal: controller.signal });
         if (operation === 'events') this.options.eventDispatched?.(requestId);
         const response = await pendingResponse;
-        const value = await readBoundedJson(response, controller.signal);
-        if (controller.signal.aborted || (operation !== 'summary' && this.options.now() - startedAt >= timeoutMs)) throw new TransportTimeout();
+        // Managed and gateway refusals have no semantic error envelope.
+        const denied = (operation === 'events' || operation === 'touch') && (response.status === 401 || response.status === 403);
+        if (denied) void response.body?.cancel().catch(() => undefined);
+        const value = denied ? undefined : await readBoundedJson(response, controller.signal);
+        if (controller.signal.aborted || this.options.now() - startedAt >= timeoutMs) throw new TransportTimeout();
+        if (denied) throw new Error('auth');
         return parse(response, value);
       } finally {
         settled = true;
