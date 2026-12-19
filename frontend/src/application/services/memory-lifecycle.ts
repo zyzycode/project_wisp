@@ -291,7 +291,9 @@ export class MemoryLifecycle implements IUserMemoryFactsReader {
     this.options.character.invalidateOwnHabit();
     this.relationshipRepair.dispose();
     const capture = this.options.shutdownCapture?.() ?? Promise.resolve();
-    const c = this.context(); const sessionClose = c ? this.history.close(this.options.timestamp()) : Promise.resolve();
+    // Storage can be ready before restore has replaced the default character.
+    const c = this.phase === 'running' ? this.context() : null;
+    const sessionClose = c ? this.history.close(this.options.timestamp()) : Promise.resolve();
     this.phase = 'stopping'; this.lifeReflection.dispose(); this.ownGameInterest.dispose(); this.socialInterpretation.dispose(); this.options.summary?.dispose(); this.options.pause(); this.history.causal.dispose();
     let grace: unknown;
     const deadline = new Promise<void>(resolve => { grace = this.options.scheduler.setTimeout(() => { void this.options.storage.abort().then(resolve); }, 7000); });

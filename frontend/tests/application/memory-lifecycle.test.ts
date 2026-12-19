@@ -80,6 +80,21 @@ it('restores once before start, hydrates Mock and checkpoints only dirty state a
   await vi.advanceTimersByTimeAsync(4999); expect(f.storage.character.save).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1); expect(f.storage.character.save).toHaveBeenCalledTimes(1); await f.lifecycle.shutdown();
 });
+it('closes storage without saving defaults when shutdown interrupts snapshot restore', async () => {
+  const f = fixture();
+  const pending = deferred<MemoryResult<PersistedCharacterStateSnapshot | null>>();
+  f.storage.character.load.mockReturnValueOnce(pending.promise);
+  const initializing = f.lifecycle.initialize();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.storage.character.load).toHaveBeenCalledOnce();
+  await f.lifecycle.shutdown();
+  pending.resolve({ ok: true, value: projectCharacterMemory(f.character.getState(), new Date().toISOString()) });
+  await initializing;
+  expect(f.storage.character.save).not.toHaveBeenCalled();
+  expect(f.storage.close).toHaveBeenCalledOnce();
+  expect(f.start).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
 it('first input starts defaults immediately and discards a late restore completely', async () => {
   const f = fixture(); const pending = deferred<MemoryResult<PersistedCharacterStateSnapshot | null>>();
   f.storage.character.load.mockReturnValue(pending.promise); const initialization = f.lifecycle.initialize(); await Promise.resolve(); await Promise.resolve();
