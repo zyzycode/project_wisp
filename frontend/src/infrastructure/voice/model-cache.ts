@@ -9,7 +9,9 @@ export async function verifiedFile(filename: string, file: ModelFile): Promise<b
   try {
     if ((await stat(filename)).size !== file.size) return false;
     const hash = createHash('sha256');
-    for await (const chunk of createReadStream(filename)) hash.update(chunk);
+    // Both voice bundles are verified before the first window. Limit per-read overhead on large weights.
+    const stream = createReadStream(filename, { highWaterMark: 1024 * 1024 });
+    for await (const chunk of stream) hash.update(chunk);
     return hash.digest('hex') === file.sha256;
   } catch { return false; }
 }
